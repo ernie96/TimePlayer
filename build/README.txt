@@ -31,8 +31,9 @@ Make the file executable, then run it. Speech goes to Orca, or to Linda (NVDA fo
 is running. The Linux version is
 new and has had little testing.
 
-On Mac and Linux, TimePlayer offers its own updates as it does on Windows. The NVDA braille
-add-on is Windows only.
+On Mac and Linux, TimePlayer offers its own updates as it does on Windows. On Linux, the
+braille add-on is for Linda (NVDA for Linux) and goes into Linda's own add-ons folder; there is
+none for the Mac.
 
 
 First start

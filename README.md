@@ -44,8 +44,8 @@ The plain-text user guide is [build/README.txt](build/README.txt), and [CHANGELO
 - **Sound and music mode**: equalizer, bass, clarity, stereo width, room, crossfeed, compressor and volume leveling,
   with presets (Music, Bass boost, Headphones, Voice and podcasts, Night, Concert hall, Loudness) and a custom setting.
   They change TimePlayer's sound only. Music mode (`Ctrl+M`) turns video off and uses its own sound preset.
-- **Braille progress**: an NVDA add-on shows playback position as a "lower g" (⠶) on the braille display; the routing
-  keys seek to that point and `Ctrl+Shift+D` toggles it.
+- **Braille progress**: an add-on for NVDA on Windows, or for Linda (NVDA for Linux) on Linux, shows playback position
+  as a "lower g" (⠶) on the braille display; the routing keys seek to that point and `Ctrl+Shift+D` toggles it.
 - **English, Spanish, Romanian and Ukrainian**: every spoken message, screen, menu and help text, with each language's
   plural forms; it follows the Windows language or Settings, Speech and braille, Language. Thanks to Stacy Carter for
   Ukrainian support.

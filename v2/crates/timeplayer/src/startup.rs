@@ -3,7 +3,7 @@
 //! help", the run count, the braille question, the subscriptions check and the update check.
 
 use timeplayer_core::config::Settings;
-use timeplayer_core::i18n::{t, use_language};
+use timeplayer_core::i18n::{t, tf, use_language};
 use timeplayer_core::{braille, community, updates};
 use wxdragon::prelude::*;
 
@@ -159,12 +159,13 @@ fn bind_frame(frame: &Frame) {
 impl App {
     fn after_startup(&mut self) {
         if self.settings.with(|c| c.accessibility.use_braille_addon.is_none()) && !braille::addon_installed() && braille::nvda_config_folder().is_some() {
+            let reader = braille::screen_reader();
             let install = dialogs::ask(
                 &self.ui.frame,
                 &t("Braille display support"),
-                &(t("Do you use a braille display with NVDA?\n\n")
-                    + &t("TimePlayer can add a small NVDA add-on that shows the playback position on your braille display ")
-                    + &t("and lets the routing keys jump to any point in the video. NVDA needs to be restarted once after installing.\n\n")
+                &(tf("Do you use a braille display with {0}?\n\n", &[&reader])
+                    + &tf("TimePlayer can add a small {0} add-on that shows the playback position on your braille display ", &[&reader])
+                    + &tf("and lets the routing keys jump to any point in the video. {0} needs to be restarted once after installing.\n\n", &[&reader])
                     + &t("Choose Yes to install it, or No if you do not use braille. You will not be asked again; this can be changed in Settings.")),
             );
             self.apply_braille_addon_choice(install);
@@ -251,9 +252,9 @@ impl App {
             let result = braille::install_addon();
             speech::say_quietly(&match result {
                 braille::AddonResult::Failed => t("The braille add-on could not be installed."),
-                braille::AddonResult::NvdaNotFound => t("NVDA was not found, so the braille add-on was not installed."),
+                braille::AddonResult::NvdaNotFound => tf("{0} was not found, so the braille add-on was not installed.", &[&braille::screen_reader()]),
                 braille::AddonResult::AlreadyCurrent => t("The braille add-on is installed."),
-                braille::AddonResult::InstalledRestartRequired => t("Braille add-on installed. Restart NVDA once to use it."),
+                braille::AddonResult::InstalledRestartRequired => tf("Braille add-on installed. Restart {0} once to use it.", &[&braille::screen_reader()]),
             });
             self.settings.update(|c| {
                 c.accessibility.use_braille_addon = Some(true);
@@ -267,7 +268,7 @@ impl App {
                 c.accessibility.enable_braille_progress = false;
             });
             if was_installed {
-                speech::say_quietly(&t("Braille add-on removed. It stops after NVDA restarts."));
+                speech::say_quietly(&tf("Braille add-on removed. It stops after {0} restarts.", &[&braille::screen_reader()]));
             }
         }
         self.update_braille();
@@ -305,6 +306,7 @@ impl App {
         self.coordinator.engine().terminate();
         braille::clear_state();
         braille::clear_window();
+        braille::clear_process();
         self.download_state.cancel.cancel();
     }
 }

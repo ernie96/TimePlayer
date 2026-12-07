@@ -781,7 +781,11 @@ impl SettingsWindow {
         p.check("Say each chapter's name when it starts", c.accessibility.announce_chapters, |app, on| app.settings.update(|c| c.accessibility.announce_chapters = on));
         p.check("Read timed lyrics aloud as they're sung (L in the player)", c.accessibility.speak_lyrics, |app, on| app.settings.update(|c| c.accessibility.speak_lyrics = on));
         let use_addon = p.check(
-            "Use the NVDA braille add-on (for braille displays; restart NVDA after changing)",
+            if cfg!(target_os = "linux") {
+                "Use the Linda braille add-on (for braille displays; restart Linda after changing)"
+            } else {
+                "Use the NVDA braille add-on (for braille displays; restart NVDA after changing)"
+            },
             c.accessibility.use_braille_addon.unwrap_or_else(timeplayer_core::braille::addon_installed),
             |app, on| {
                 app.apply_braille_addon_choice(on);

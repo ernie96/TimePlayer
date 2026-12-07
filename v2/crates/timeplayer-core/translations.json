@@ -464,10 +464,20 @@
   "uk": "Додаток для Брайля встановлено. Перезапустіть NVDA один раз, щоб ним скористатися.",
   "es": "Complemento braille instalado. Reinicia NVDA una vez para usarlo."
  },
+ "Braille add-on installed. Restart {0} once to use it.": {
+  "ro": "Suplimentul Braille a fost instalat. Reporniți {0} o dată pentru a-l folosi.",
+  "uk": "Додаток для Брайля встановлено. Перезапустіть {0} один раз, щоб ним скористатися.",
+  "es": "Complemento braille instalado. Reinicia {0} una vez para usarlo."
+ },
  "Braille add-on removed. It stops after NVDA restarts.": {
   "ro": "Suplimentul Braille a fost eliminat. Se oprește după repornirea NVDA.",
   "uk": "Додаток для Брайля видалено. Він перестане працювати після перезапуску NVDA.",
   "es": "Complemento braille quitado. Dejará de funcionar cuando se reinicie NVDA."
+ },
+ "Braille add-on removed. It stops after {0} restarts.": {
+  "ro": "Suplimentul Braille a fost eliminat. Se oprește după repornirea {0}.",
+  "uk": "Додаток для Брайля видалено. Він перестане працювати після перезапуску {0}.",
+  "es": "Complemento braille quitado. Dejará de funcionar cuando se reinicie {0}."
  },
  "Braille display _cells, when the add-on isn't running:": {
   "ro": "_Celule pe afișajul Braille, când suplimentul nu rulează:",
@@ -1093,6 +1103,11 @@
   "ro": "Folosiți un afișaj Braille cu NVDA?\n\n",
   "uk": "Ви користуєтеся брайлівським дисплеєм з NVDA?\n\n",
   "es": "¿Usas una pantalla braille con NVDA?\n\n"
+ },
+ "Do you use a braille display with {0}?\n\n": {
+  "ro": "Folosiți un afișaj Braille cu {0}?\n\n",
+  "uk": "Ви користуєтеся брайлівським дисплеєм з {0}?\n\n",
+  "es": "¿Usas una pantalla braille con {0}?\n\n"
  },
  "Don't recommend this c_hannel": {
   "ro": "Nu reco_manda acest canal",
@@ -3624,6 +3639,11 @@
   "uk": "TimePlayer може додати невеликий додаток NVDA, що показує позицію відтворення на брайлівському дисплеї ",
   "es": "TimePlayer puede agregar un pequeño complemento de NVDA que muestra la posición de la reproducción en tu pantalla braille "
  },
+ "TimePlayer can add a small {0} add-on that shows the playback position on your braille display ": {
+  "ro": "TimePlayer poate adăuga un mic supliment {0} care arată poziția redării pe afișajul Braille ",
+  "uk": "TimePlayer може додати невеликий додаток {0}, що показує позицію відтворення на брайлівському дисплеї ",
+  "es": "TimePlayer puede agregar un pequeño complemento de {0} que muestra la posición de la reproducción en tu pantalla braille "
+ },
  "TimePlayer could not read the sign-in from that browser. Close the browser and try again.": {
   "ro": "TimePlayer nu a putut citi conectarea din acel browser. Închideți browserul și încercați din nou.",
   "uk": "TimePlayer не зміг прочитати вхід із цього браузера. Закрийте браузер і спробуйте ще раз.",
@@ -3873,6 +3893,11 @@
   "ro": "Folosește contul meu YouTube",
   "uk": "Використовувати мій обліковий запис YouTube",
   "es": "Usar mi cuenta de YouTube"
+ },
+ "Use the Linda braille add-on (for braille displays; restart Linda after changing)": {
+  "ro": "Folosește suplimentul Braille Linda (pentru afișaje Braille; reporniți Linda după schimbare)",
+  "uk": "Використовувати брайлівський додаток Linda (для брайлівських дисплеїв; після зміни перезапустіть Linda)",
+  "es": "Usar el complemento braille de Linda (para pantallas braille; reinicia Linda después de cambiarlo)"
  },
  "Use the NVDA braille add-on (for braille displays; restart NVDA after changing)": {
   "ro": "Folosește suplimentul Braille NVDA (pentru afișaje Braille; reporniți NVDA după schimbare)",
@@ -4549,6 +4574,11 @@
   "uk": "і дає змогу клавішами маршрутизації переходити до будь-якого місця відео. Після встановлення NVDA потрібно один раз перезапустити.\n\n",
   "es": "y permite que los botones de enrutamiento salten a cualquier punto del video. Hay que reiniciar NVDA una vez después de instalarlo.\n\n"
  },
+ "and lets the routing keys jump to any point in the video. {0} needs to be restarted once after installing.\n\n": {
+  "ro": "și permite tastelor de rutare să sară în orice punct al videoclipului. {0} trebuie repornit o dată după instalare.\n\n",
+  "uk": "і дає змогу клавішами маршрутизації переходити до будь-якого місця відео. Після встановлення {0} потрібно один раз перезапустити.\n\n",
+  "es": "y permite que los botones de enrutamiento salten a cualquier punto del video. Hay que reiniciar {0} una vez después de instalarlo.\n\n"
+ },
  "audio, M4A": {
   "ro": "audio, M4A",
   "uk": "аудіо, M4A",
@@ -4958,6 +4988,11 @@
   "ro": "{0} vizionare|{0} vizionări|{0} de vizionări",
   "uk": "{0} перегляд|{0} перегляди|{0} переглядів",
   "es": "{0} vista|{0} vistas"
+ },
+ "{0} was not found, so the braille add-on was not installed.": {
+  "ro": "{0} nu a fost găsit, așa că suplimentul Braille nu a fost instalat.",
+  "uk": "{0} не знайдено, тому додаток для Брайля не встановлено.",
+  "es": "No se encontró {0}, así que no se instaló el complemento braille."
  },
  "{0} watched video|{0} watched videos": {
   "ro": "{0} videoclip vizionat|{0} videoclipuri vizionate|{0} de videoclipuri vizionate",

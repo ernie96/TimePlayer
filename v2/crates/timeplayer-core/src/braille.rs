@@ -1,7 +1,13 @@
-//! Braille progress through TimePlayer's NVDA add-on (1.x's `BrailleProgressTrack`, `NvdaBrailleBridge`
-//! and `NvdaAddonInstaller`). The add-on reads two files in the temp folder, the main window's handle and the
-//! playback state ("playing 0.4231 0.12,0.35"), and sends the window WM_USER+777 when a routing key is
-//! pressed (seek) and WM_USER+778 to switch braille progress. Windows only.
+//! Braille progress through TimePlayer's screen-reader add-on (1.x's `BrailleProgressTrack`,
+//! `NvdaBrailleBridge` and `NvdaAddonInstaller`).
+//!
+//! Windows, NVDA: the add-on reads two files in the temp folder, the main window's handle and the playback
+//! state ("playing 0.4231 0.12,0.35"), and sends the window WM_USER+777 when a routing key is pressed (seek)
+//! and WM_USER+778 to switch braille progress.
+//!
+//! Linux, Linda (NVDA for Linux): the add-on reads the playback state and TimePlayer's process ID from
+//! TimePlayer's folder in `$XDG_RUNTIME_DIR`, and sends "touch <cell> <cells>" and "toggle" to a Unix socket
+//! there. Linda has no window messages but keeps NVDA's add-on interfaces, so only those parts differ.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -15,8 +21,57 @@ pub const WM_TIMEPLAYER_BRAILLE_TOUCH: u32 = 0x0400 + 777;
 pub const WM_TIMEPLAYER_TOGGLE_BRAILLE: u32 = 0x0400 + 778;
 pub const ADDON_NAME: &str = "timePlayerBraille";
 
+#[cfg(not(target_os = "linux"))]
 const MANIFEST: &str = include_str!("../nvda-addon/manifest.ini");
+#[cfg(not(target_os = "linux"))]
 const PLUGIN: &str = include_str!("../nvda-addon/globalPlugins/timePlayerBraille.py");
+#[cfg(target_os = "linux")]
+const MANIFEST: &str = include_str!("../linda-addon/manifest.ini");
+#[cfg(target_os = "linux")]
+const PLUGIN: &str = include_str!("../linda-addon/globalPlugins/timePlayerBraille.py");
+
+/// The screen reader the add-on is for: NVDA on Windows, Linda (NVDA for Linux) on Linux.
+pub fn screen_reader() -> &'static str {
+    if cfg!(target_os = "linux") { "Linda" } else { "NVDA" }
+}
+
+/// What the Linda add-on sends to TimePlayer's socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddonCommand {
+    /// A routing key: the cell pressed and the display's width.
+    Touch { cell: usize, cells: usize },
+    /// Control+Shift+D: braille progress on or off.
+    Toggle,
+}
+
+/// Reads "touch 12 40" or "toggle"; anything else is None.
+pub fn parse_command(text: &str) -> Option<AddonCommand> {
+    let mut words = text.split_whitespace();
+    match words.next()? {
+        "toggle" => Some(AddonCommand::Toggle),
+        "touch" => {
+            let cell: usize = words.next()?.parse().ok()?;
+            let cells: usize = words.next()?.parse().ok()?;
+            (cells >= 2 && cell < cells).then_some(AddonCommand::Touch { cell, cells })
+        }
+        _ => None,
+    }
+}
+
+/// The Linda add-on's socket, in TimePlayer's runtime folder.
+pub fn command_socket() -> PathBuf {
+    temp_file("timeplayer_braille.sock")
+}
+
+/// TimePlayer's process, for the Linda add-on to tell whether TimePlayer is the program in front.
+pub fn publish_process() {
+    let _ = crate::paths::write_atomic(&temp_file("timeplayer_pid.txt"), std::process::id().to_string().as_bytes());
+}
+
+pub fn clear_process() {
+    let _ = std::fs::remove_file(temp_file("timeplayer_pid.txt"));
+    let _ = std::fs::remove_file(command_socket());
+}
 
 pub struct Track {
     pub cells: usize,
@@ -61,7 +116,20 @@ impl Track {
     }
 }
 
+/// Where the files shared with the add-on go: the temp folder on Windows (as 1.x), and on Linux
+/// TimePlayer's own folder in `$XDG_RUNTIME_DIR`, which only this user can open.
 fn temp_file(name: &str) -> PathBuf {
+    #[cfg(target_os = "linux")]
+    {
+        let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(std::env::temp_dir);
+        let folder = base.join("timeplayer");
+        if std::fs::create_dir_all(&folder).is_ok() {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700));
+        }
+        folder.join(name)
+    }
+    #[cfg(not(target_os = "linux"))]
     std::env::temp_dir().join(name)
 }
 
@@ -112,12 +180,17 @@ pub enum AddonResult {
     Failed,
 }
 
-/// NVDA's settings folder (%APPDATA%\nvda), if NVDA has been used here.
+/// The screen reader's settings folder, if it has been used here: NVDA's (%APPDATA%\nvda) on Windows,
+/// Linda's (~/.config/linda) on Linux. Its add-ons go in "addons" inside it.
 pub fn nvda_config_folder() -> Option<PathBuf> {
-    if !cfg!(windows) {
+    let name = if cfg!(windows) {
+        "nvda"
+    } else if cfg!(target_os = "linux") {
+        "linda"
+    } else {
         return None;
-    }
-    let folder = dirs::config_dir()?.join("nvda");
+    };
+    let folder = dirs::config_dir()?.join(name);
     folder.is_dir().then_some(folder)
 }
 
@@ -165,6 +238,28 @@ pub fn uninstall_addon() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_linda_addons_commands() {
+        assert_eq!(parse_command("touch 12 40"), Some(AddonCommand::Touch { cell: 12, cells: 40 }));
+        assert_eq!(parse_command(" toggle\n"), Some(AddonCommand::Toggle));
+        assert_eq!(parse_command("touch 40 40"), None, "past the last cell");
+        assert_eq!(parse_command("touch 0 1"), None, "a display too small for a track");
+        assert_eq!(parse_command("touch x 40"), None);
+        assert_eq!(parse_command("seek 1 2"), None);
+        assert_eq!(parse_command(""), None);
+    }
+
+    #[test]
+    fn each_system_has_its_own_addon() {
+        assert!(MANIFEST.contains("name = timePlayerBraille"));
+        if cfg!(target_os = "linux") {
+            assert!(!PLUGIN.contains("winUser"), "Linda has no Windows calls");
+            assert!(PLUGIN.contains("timeplayer_braille.sock"));
+        } else {
+            assert!(PLUGIN.contains("winUser.PostMessage"));
+        }
+    }
 
     #[test]
     fn the_g_moves_and_chapters_are_marked() {

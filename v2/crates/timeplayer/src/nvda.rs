@@ -1,7 +1,10 @@
-//! The NVDA add-on's window messages (1.x's MainWindow WndProc): a routing key on the braille line
-//! (WM_USER+777, wParam the cell, lParam the display's cell count) seeks, and Control+Shift+D caught by the
-//! add-on (WM_USER+778) turns the braille track on or off. The add-on finds the window through a file in the
-//! temp folder. Windows only.
+//! What the braille add-on sends TimePlayer: a routing key on the braille line seeks, and Control+Shift+D
+//! caught by the add-on turns the braille track on or off.
+//!
+//! Windows (NVDA): window messages (1.x's MainWindow WndProc), WM_USER+777 with the cell and the display's
+//! cell count, and WM_USER+778. The add-on finds the window through a file in the temp folder.
+//! Linux (Linda, NVDA for Linux): "touch <cell> <cells>" and "toggle" on a Unix socket in TimePlayer's
+//! runtime folder, since Linda has no window messages.
 
 use wxdragon::prelude::*;
 
@@ -45,21 +48,56 @@ pub fn attach(frame: &Frame) {
     braille::publish_window(handle as i64);
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn attach(_frame: &Frame) {
+    use std::os::unix::net::UnixDatagram;
+    use timeplayer_core::braille::{self, AddonCommand};
+
+    // Nothing is playing yet: overwrite state a previous run left (after a crash, say).
+    braille::publish_state("stopped");
+    let path = braille::command_socket();
+    // A socket file left by a TimePlayer that crashed would stop the bind.
+    let _ = std::fs::remove_file(&path);
+    let socket = match UnixDatagram::bind(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("The braille add-on's socket could not be opened: {e}");
+            return;
+        }
+    };
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    let Some(sender) = SENDER.with_borrow(|s| s.clone()) else { return };
+    braille::publish_process();
+    let _ = std::thread::Builder::new().name("braille add-on".into()).spawn(move || {
+        let mut buffer = [0u8; 64];
+        while let Ok(size) = socket.recv(&mut buffer) {
+            match braille::parse_command(&String::from_utf8_lossy(&buffer[..size])) {
+                Some(AddonCommand::Touch { cell, cells }) => sender.send(move |app| app.braille_touch(cell, cells)),
+                Some(AddonCommand::Toggle) => sender.send(crate::App::toggle_braille_progress),
+                None => {}
+            }
+        }
+    });
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn attach(_frame: &Frame) {}
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 thread_local! {
     static SENDER: std::cell::RefCell<Option<crate::jobs::ReplySender>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Where the add-on's messages go: the app's reply queue.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn set_sender(sender: crate::jobs::ReplySender) {
     SENDER.with_borrow_mut(|s| *s = Some(sender));
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn set_sender(_sender: crate::jobs::ReplySender) {}
 
 #[cfg(windows)]
