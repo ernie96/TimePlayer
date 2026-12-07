@@ -7,6 +7,7 @@
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use libloading::Library;
 use timeplayer_core::mpv::InProcessPlayer;
@@ -20,6 +21,13 @@ const RENDER_PARAM_API_TYPE: c_int = 1;
 const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 const RENDER_PARAM_OPENGL_FBO: c_int = 3;
 const RENDER_PARAM_FLIP_Y: c_int = 4;
+
+/// OpenGL's GL_RENDERER, for glGetString.
+const GL_RENDERER: u32 = 0x1F01;
+/// Drawing a frame takes longer than this, this many times in a row: the Mac can't draw video in time,
+/// and drawing on would leave TimePlayer's window no time to answer keys.
+const SLOW_FRAME: Duration = Duration::from_millis(150);
+const SLOW_FRAMES_BEFORE_SOUND_ONLY: u32 = 3;
 
 #[repr(C)]
 struct RenderParam {
@@ -177,6 +185,22 @@ pub struct MacVideo {
     context: Option<GLContext>,
     mpv: usize,
     render: usize,
+    /// Video isn't drawn on this Mac (software OpenGL, or frames too slow): sound only.
+    off: bool,
+    slow_frames: u32,
+}
+
+/// The OpenGL renderer's name ("Apple M1", "Intel Iris Pro", "Apple Software Renderer"), with a context current.
+fn gl_renderer() -> Option<String> {
+    let function = GLContext::proc_address("glGetString");
+    if function.is_null() {
+        return None;
+    }
+    // SAFETY: glGetString's C signature; called with this thread's GL context current.
+    let get_string: extern "C" fn(u32) -> *const c_char = unsafe { std::mem::transmute(function) };
+    let name = get_string(GL_RENDERER);
+    // SAFETY: OpenGL returns a NUL-terminated string it owns, or NULL.
+    (!name.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned())
 }
 
 impl MacVideo {
@@ -205,11 +229,18 @@ impl App {
     /// mpv's render context, made once the canvas can take OpenGL calls (it shows with the player).
     pub(crate) fn mac_video_ensure_render(&mut self) {
         let video = &mut self.mac_video;
-        if video.mpv == 0 || video.render != 0 {
+        if video.off || video.mpv == 0 || video.render != 0 {
             return;
         }
         let (Some(api), Some(canvas), Some(context)) = (api(), video.canvas.as_ref(), video.context.as_ref()) else { return };
         if !canvas.set_current(context) {
+            return;
+        }
+        // Apple's software renderer takes about a second a frame at window size, on the window's thread:
+        // TimePlayer would stop answering. Without a graphics chip to draw with, play the sound only.
+        if let Some(renderer) = gl_renderer().filter(|r| r.to_lowercase().contains("software")) {
+            log::warn!("OpenGL here is {renderer}, with no graphics acceleration; videos play their sound only.");
+            video.off = true;
             return;
         }
         let api_type = c"opengl";
@@ -236,11 +267,12 @@ impl App {
     pub(crate) fn mac_video_draw(&mut self) {
         DRAW_PENDING.store(false, Ordering::SeqCst);
         self.mac_video_ensure_render();
-        let video = &self.mac_video;
+        let video = &mut self.mac_video;
         let (Some(api), Some(canvas), Some(context)) = (api(), video.canvas.as_ref(), video.context.as_ref()) else { return };
         if video.render == 0 || !canvas.is_shown() || !canvas.set_current(context) {
             return;
         }
+        let started = Instant::now();
         let size = canvas.pixel_size();
         let mut fbo = OpenGlFbo { fbo: 0, w: size.width.max(1), h: size.height.max(1), internal_format: 0 };
         let mut flip: c_int = 1;
@@ -253,6 +285,18 @@ impl App {
         unsafe { (api.render_render)(video.render as *mut c_void, params.as_mut_ptr()) };
         canvas.swap_buffers();
         FRAMES.fetch_add(1, Ordering::Relaxed);
+        if started.elapsed() < SLOW_FRAME {
+            video.slow_frames = 0;
+            return;
+        }
+        video.slow_frames += 1;
+        if video.slow_frames >= SLOW_FRAMES_BEFORE_SOUND_ONLY {
+            log::warn!("Frames take {:?} to draw on this Mac; videos play their sound only.", started.elapsed());
+            // SAFETY: the render context is freed on this thread with its GL context current; mpv goes on.
+            unsafe { (api.render_free)(video.render as *mut c_void) };
+            video.render = 0;
+            video.off = true;
+        }
     }
 
     fn mac_video_detach(&mut self, mpv: usize) {

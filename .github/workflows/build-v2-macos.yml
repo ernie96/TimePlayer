@@ -77,7 +77,9 @@ jobs:
             echo "A library in TimePlayer.app still points at Homebrew."; exit 1
           fi
 
-      # The packaged app plays mpv's test pattern; libmpv must draw frames inside TimePlayer's window.
+      # The packaged app plays mpv's test pattern and must keep answering (its own check reports after 15 s).
+      # libmpv must draw frames inside TimePlayer's window, except on a Mac whose OpenGL is the software
+      # renderer (GitHub's Intel Macs are such virtual machines), where TimePlayer plays sound only.
       - name: Video check
         working-directory: v2
         run: |
@@ -85,9 +87,14 @@ jobs:
           # macOS has no timeout command; perl's alarm ends TimePlayer if it hangs.
           TMPDIR="$RUNNER_TEMP/check/" TIMEPLAYER_SELF_CHECK=video perl -e 'alarm 180; exec @ARGV' target/release/TimePlayer.app/Contents/MacOS/TimePlayer || true
           log=$(find "$RUNNER_TEMP/check" -name '*.log' -exec cat {} +)
-          echo "$log" | grep -E "Self-check|libmpv|Video draws|mpv|OpenGL" || true
-          echo "$log" | grep -qE "frames drawn [1-9]" || { echo "No video frames were drawn inside TimePlayer."; exit 1; }
+          echo "$log" | grep -E "Self-check|libmpv|Video draws|mpv|OpenGL|sound only" || true
+          echo "$log" | grep -q "Self-check (video): playback state Playing" || { echo "The test pattern didn't play, or TimePlayer stopped answering."; exit 1; }
           echo "$log" | grep -q "Using libmpv from .*TimePlayer.app" || { echo "TimePlayer didn't use the libmpv inside the app."; exit 1; }
+          if echo "$log" | grep -q "with no graphics acceleration; videos play their sound only"; then
+            echo "This Mac's OpenGL is the software renderer, so TimePlayer plays sound only here, as it should."
+          else
+            echo "$log" | grep -qE "frames drawn [1-9]" || { echo "No video frames were drawn inside TimePlayer."; exit 1; }
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
