@@ -1,7 +1,8 @@
 //! A small XML tree that matches names without their namespace prefix (TubeRepair's feeds use different
 //! namespaces depending on the server; YouTube's RSS feeds use yt: and media:).
 
-use quick_xml::events::Event;
+use quick_xml::XmlVersion;
+use quick_xml::events::{BytesRef, Event};
 
 #[derive(Debug, Clone, Default)]
 pub struct Element {
@@ -12,9 +13,17 @@ pub struct Element {
     pub text: String,
 }
 
-fn local(name: &[u8]) -> String {
-    let full = String::from_utf8_lossy(name);
-    full.rsplit(':').next().unwrap_or(&full).to_owned()
+fn local(name: &str) -> String {
+    name.rsplit(':').next().unwrap_or(name).to_owned()
+}
+
+/// What an entity or character reference ("&amp;", "&#39;") stands for; unknown ones stay as written.
+pub fn resolve_reference(reference: &BytesRef) -> String {
+    if let Ok(Some(c)) = reference.resolve_char_ref() {
+        return c.to_string();
+    }
+    let name = reference.xml10_content();
+    quick_xml::escape::resolve_xml_entity(&name).map(str::to_owned).unwrap_or_else(|| format!("&{name};"))
 }
 
 impl Element {
@@ -65,11 +74,10 @@ pub fn parse(text: &str) -> Option<Element> {
                     let done = stack.pop()?;
                     stack.last_mut()?.children.push(done);
                 }
-            Ok(Event::Text(t)) => {
-                let s = t.unescape().map(|s| s.into_owned()).unwrap_or_else(|_| String::from_utf8_lossy(&t).into_owned());
-                stack.last_mut()?.text.push_str(&s);
-            }
-            Ok(Event::CData(t)) => stack.last_mut()?.text.push_str(&String::from_utf8_lossy(&t)),
+            Ok(Event::Text(t)) => stack.last_mut()?.text.push_str(&t.xml_content(XmlVersion::Implicit1_0)),
+            // "&amp;" and the like come as events of their own between the text around them.
+            Ok(Event::GeneralRef(r)) => stack.last_mut()?.text.push_str(&resolve_reference(&r)),
+            Ok(Event::CData(t)) => stack.last_mut()?.text.push_str(&t.xml_content(XmlVersion::Implicit1_0)),
             Ok(Event::Eof) => break,
             Err(_) => return None,
             _ => {}
@@ -89,8 +97,21 @@ fn open(e: &quick_xml::events::BytesStart) -> Element {
         attrs: e
             .attributes()
             .flatten()
-            .map(|a| (local(a.key.as_ref()), a.unescape_value().map(|v| v.into_owned()).unwrap_or_default()))
+            .map(|a| (local(a.key.as_ref()), a.normalized_value(XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default()))
             .collect(),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entities_in_text_and_attributes_are_resolved() {
+        let feed = parse(r#"<feed xmlns:yt="x"><entry><yt:title t="Rock &amp; Roll">Tom &amp; Jerry&#39;s &lt;best&gt; &#x41;&unknown;</yt:title></entry></feed>"#).unwrap();
+        let title = feed.child("entry").and_then(|e| e.child("title")).unwrap();
+        assert_eq!(title.text, "Tom & Jerry's <best> A&unknown;");
+        assert_eq!(title.attrs, vec![("t".to_owned(), "Rock & Roll".to_owned())]);
     }
 }

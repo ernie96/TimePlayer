@@ -1,5 +1,6 @@
 //! Packaging tasks. `cargo xtask macos` makes TimePlayer.app from the release build and zips it as
-//! TimePlayer-macOS.zip, the file TimePlayer's updater on macOS looks for (it unzips it in place of the app).
+//! TimePlayer-macOS.zip on Apple silicon or TimePlayer-macOS-Intel.zip on an Intel Mac: the file TimePlayer's
+//! updater on that kind of Mac looks for (it unzips it in place of the app).
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("macos") => macos(),
         _ => {
             println!("Tasks:");
-            println!("    macos    TimePlayer.app and TimePlayer-macOS.zip from the release build (on macOS)");
+            println!("    macos    TimePlayer.app and its zip from the release build (on macOS)");
             Ok(())
         }
     }
@@ -54,7 +55,9 @@ fn macos() -> Result<(), Box<dyn Error>> {
         }
     }
     println!("Built {}", bundle.display());
-    let zip = release.join("TimePlayer-macOS.zip");
+    // The name the updater on this kind of Mac looks for (timeplayer-core's updates::MACOS_ASSET).
+    let zip_name = if cfg!(target_arch = "x86_64") { "TimePlayer-macOS-Intel.zip" } else { "TimePlayer-macOS.zip" };
+    let zip = release.join(zip_name);
     let _ = std::fs::remove_file(&zip);
     let status = std::process::Command::new("ditto").args(["-c", "-k", "--keepParent"]).arg(&bundle).arg(&zip).status()?;
     if !status.success() {
@@ -64,13 +67,17 @@ fn macos() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Copies mpv (MPV_APP: an mpv.app, from the build checked in build-v2-macos.yml) into
-/// TimePlayer.app/Contents/Resources/mpv: only its program and the libraries beside it, not its mpv.conf,
-/// which would ask for a window.
+/// Copies mpv into TimePlayer.app/Contents/Resources/mpv. MPV_BIN is Homebrew's mpv (build-v2-macos.yml
+/// installs it on both kinds of Mac): the program is copied with the libraries it needs into mpv/lib, pointed
+/// at each other there (dylibbundler). MPV_APP is an mpv.app instead: only its program and the libraries
+/// beside it, not its mpv.conf, which would ask for a window.
 #[cfg(target_os = "macos")]
 fn bundle_mpv(bundle: &Path) -> Result<(), Box<dyn Error>> {
+    if let Some(program) = std::env::var_os("MPV_BIN").map(PathBuf::from) {
+        return bundle_mpv_program(bundle, &program);
+    }
     let Some(source) = std::env::var_os("MPV_APP").map(PathBuf::from) else {
-        println!("No MPV_APP, so TimePlayer.app has no mpv of its own and needs one installed.");
+        println!("No MPV_BIN or MPV_APP, so TimePlayer.app has no mpv of its own and needs one installed.");
         return Ok(());
     };
     let from = source.join("Contents/MacOS");
@@ -83,6 +90,39 @@ fn bundle_mpv(bundle: &Path) -> Result<(), Box<dyn Error>> {
         }
     }
     println!("Added mpv to {}", to.display());
+    Ok(())
+}
+
+/// Homebrew's mpv program and its libraries, in Resources/mpv and Resources/mpv/lib.
+#[cfg(target_os = "macos")]
+fn bundle_mpv_program(bundle: &Path, program: &Path) -> Result<(), Box<dyn Error>> {
+    let to = bundle.join("Contents/Resources/mpv");
+    let lib = to.join("lib");
+    std::fs::create_dir_all(&lib)?;
+    let copied = to.join("mpv");
+    // Homebrew's bin/mpv is a link into its Cellar; copy the program it points at.
+    std::fs::copy(std::fs::canonicalize(program)?, &copied)?;
+    let mut permissions = std::fs::metadata(&copied)?.permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(&copied, permissions)?;
+    let status = std::process::Command::new("dylibbundler")
+        .args(["-of", "-b", "-cd", "-x"])
+        .arg(&copied)
+        .arg("-d")
+        .arg(&lib)
+        .args(["-p", "@executable_path/lib/"])
+        .status()?;
+    if !status.success() {
+        return Err("dylibbundler couldn't gather mpv's libraries".into());
+    }
+    for entry in std::fs::read_dir(&lib)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == "dylib") {
+            fix_rpaths(&path)?;
+        }
+    }
+    fix_rpaths(&copied)?;
+    println!("Added Homebrew's mpv to {}", to.display());
     Ok(())
 }
 

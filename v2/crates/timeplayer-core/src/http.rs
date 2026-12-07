@@ -146,6 +146,9 @@ pub struct Http {
 impl Http {
     /// The real network: rustls with ring, redirects followed, no cookie store.
     pub fn new() -> Self {
+        // rustls 0.23.48 marks ring deprecated because it has no post-quantum key exchange; the other
+        // provider (aws-lc-rs) needs a C and assembler build on every system. Ring still does TLS 1.3.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let build = |policy| {
             reqwest::blocking::Client::builder().redirect(policy).connect_timeout(Duration::from_secs(10)).build().expect("the HTTP client starts")

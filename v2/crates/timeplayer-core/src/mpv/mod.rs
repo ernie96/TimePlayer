@@ -18,8 +18,8 @@ use crate::paths;
 use crate::process::{hide_window, find_on_path};
 
 /// shinchiro's mpv build for Windows, pinned, with GitHub's published SHA-256 (as 1.x).
-const WINDOWS_MPV_URL: &str = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261017/mpv-x86_64-20261017-git-dde0671072.7z";
-const WINDOWS_MPV_SHA256: &str = "2821d9eef879215e99975fae9616e1777f5e3747168edd3a571c41e21b8abbbc";
+const WINDOWS_MPV_URL: &str = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261207/mpv-x86_64-20261207-git-afd386480c.7z";
+const WINDOWS_MPV_SHA256: &str = "891dd25ac674a7b7c05f460ed4256f6bf5eec2fca80fc61f844b87bff80b3879";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PlaybackState {

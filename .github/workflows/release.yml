@@ -19,9 +19,9 @@ jobs:
       MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261017/mpv-x86_64-20261017-git-dde0671072.7z
       MPV_SHA256: 2821D9EEF879215E99975FAE9616E1777F5E3747168EDD3A571C41E21B8ABBBC
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 

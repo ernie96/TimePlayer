@@ -43,6 +43,10 @@ pub fn say_caption(text: &str) {
     if text.trim().is_empty() {
         return;
     }
+    #[cfg(target_os = "linux")]
+    if timeplayer_core::linda::speak(text, false) {
+        return;
+    }
     #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), feature = "background-speech"))]
     if background::speak(text, false) {
         return;
@@ -52,6 +56,11 @@ pub fn say_caption(text: &str) {
 
 fn speak(text: &str, priority: Priority) {
     if text.trim().is_empty() {
+        return;
+    }
+    // Linda (NVDA on Linux) reads live regions only on web pages, so while it runs everything goes to it.
+    #[cfg(target_os = "linux")]
+    if timeplayer_core::linda::speak(text, priority == Priority::High) {
         return;
     }
     #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), feature = "background-speech"))]

@@ -16,6 +16,7 @@ pub mod imports;
 pub mod innertube;
 pub mod invidious;
 pub mod library;
+pub mod linda;
 pub mod links;
 pub mod logging;
 pub mod members_only;

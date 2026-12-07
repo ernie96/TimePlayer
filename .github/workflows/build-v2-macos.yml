@@ -1,8 +1,8 @@
 name: Build 2.x for macOS
 
-# Tests and builds TimePlayer 2 on macOS (Apple silicon) and packages TimePlayer.app as TimePlayer-macOS.zip,
-# whenever v2 changes on main. The zip is kept as the run's artifact; for a v2 tag it is also signed and added
-# to that tag's release (made on Windows by v2/build/package.ps1).
+# Tests and builds TimePlayer 2 on macOS, once for Apple silicon (TimePlayer-macOS.zip) and once for Intel Macs
+# (TimePlayer-macOS-Intel.zip), whenever v2 changes on main. Each zip is kept as the run's artifact; for a v2 tag
+# it is also signed and added to that tag's release (made on Windows by v2/build/package.ps1).
 on:
   push:
     branches: [main, ports]
@@ -15,54 +15,65 @@ permissions:
 
 jobs:
   build:
-    # macOS 15 (Apple silicon): Homebrew's libmpv, bundled in the app, is built for the system it's installed on,
-    # so TimePlayer supports macOS 15 and later.
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: Apple silicon
+            runner: macos-15
+            zip: TimePlayer-macOS.zip
+          - kind: Intel
+            runner: macos-15-intel
+            zip: TimePlayer-macOS-Intel.zip
+    name: macOS (${{ matrix.kind }})
+    # macOS 15: Homebrew's mpv and libmpv, bundled in the app, are built for the system they're installed on,
+    # so TimePlayer supports macOS 15 and later on both kinds of Mac.
+    runs-on: ${{ matrix.runner }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: CMake and Ninja (wxWidgets builds with them), and libmpv with dylibbundler for the app
+      # Homebrew's mpv goes into the app twice: its program (for sound, controlled over its pipe) and libmpv
+      # (for video drawn inside TimePlayer's window). Homebrew keeps both current.
+      - name: CMake and Ninja (wxWidgets builds with them), and mpv with dylibbundler for the app
         run: |
           brew install cmake ninja mpv dylibbundler
           echo "LIBMPV=$(brew --prefix)/lib/libmpv.2.dylib" >> "$GITHUB_ENV"
+          echo "MPV_BIN=$(brew --prefix)/bin/mpv" >> "$GITHUB_ENV"
+          "$(brew --prefix)/bin/mpv" --version | head -n 1
 
       - name: Cache the Rust build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             v2/target
           # Per macOS image: wxWidgets' CMake build remembers the Xcode it was set up with.
-          key: tp-v2-macOS15-${{ hashFiles('v2/Cargo.lock') }}-${{ github.sha }}
+          key: tp-v2-${{ matrix.runner }}-${{ hashFiles('v2/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            tp-v2-macOS15-
+            tp-v2-${{ matrix.runner }}-
 
       - name: Test
         working-directory: v2
         run: cargo test --release -p timeplayer-core -p timeplayer
-
-      # The mpv TimePlayer.app carries: the Apple silicon build mpv.io points to, pinned to the file checked here.
-      - name: Fetch mpv
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/mpv.tar.gz" https://laboratory.stolendata.net/~djinn/mpv_osx/mpv-arm64-0.40.0.tar.gz
-          echo "3170fb709defebaba33e9755297d70dc3562220541de54fc3d494a8309ef1260  $RUNNER_TEMP/mpv.tar.gz" | shasum -a 256 -c
-          tar xzf "$RUNNER_TEMP/mpv.tar.gz" -C "$RUNNER_TEMP"
-          echo "MPV_APP=$RUNNER_TEMP/mpv-arm64-0.40.0/mpv.app" >> "$GITHUB_ENV"
 
       - name: Build and package
         working-directory: v2
         run: |
           cargo build --release -p timeplayer
           cargo xtask macos
+          test -f "target/release/${{ matrix.zip }}"
+          app=target/release/TimePlayer.app
+          # The program is built for this kind of Mac.
+          lipo -archs "$app/Contents/MacOS/TimePlayer"
           # mpv inside the app starts, and its libraries are found.
-          target/release/TimePlayer.app/Contents/Resources/mpv/mpv --version | head -n 1
-          # libmpv doesn't point outside the app.
-          if otool -L target/release/TimePlayer.app/Contents/Frameworks/*.dylib | grep -E '/(opt/homebrew|usr/local)/'; then
+          "$app/Contents/Resources/mpv/mpv" --version | head -n 1
+          # Nothing in the app points outside it (Homebrew is in /opt/homebrew on Apple silicon, /usr/local on Intel).
+          if otool -L "$app/Contents/Resources/mpv/mpv" "$app"/Contents/Resources/mpv/lib/*.dylib "$app"/Contents/Frameworks/*.dylib | grep -E '/(opt/homebrew|usr/local)/'; then
             echo "A library in TimePlayer.app still points at Homebrew."; exit 1
           fi
 
@@ -78,13 +89,13 @@ jobs:
           echo "$log" | grep -qE "frames drawn [1-9]" || { echo "No video frames were drawn inside TimePlayer."; exit 1; }
           echo "$log" | grep -q "Using libmpv from .*TimePlayer.app" || { echo "TimePlayer didn't use the libmpv inside the app."; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: TimePlayer-macOS
-          path: v2/target/release/TimePlayer-macOS.zip
+          name: TimePlayer-macOS-${{ matrix.runner }}
+          path: v2/target/release/${{ matrix.zip }}
           retention-days: 30
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         if: startsWith(github.ref, 'refs/tags/')
         with:
           dotnet-version: 10.0.x
@@ -94,4 +105,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: sh v2/packaging/attach-to-release.sh v2/target/release/TimePlayer-macOS.zip
+        run: sh v2/packaging/attach-to-release.sh "v2/target/release/${{ matrix.zip }}"

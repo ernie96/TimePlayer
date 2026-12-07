@@ -20,7 +20,10 @@ pub const PUBLIC_KEY: &str = "e0cquDjbkNHNi/BFw0vG25dCmRpi/GutstuyMoTPCYI=";
 pub const INSTALLER_ASSET: &str = "TimePlayer_setup.exe";
 pub const PORTABLE_ASSET: &str = "TimePlayer.zip";
 pub const APPIMAGE_ASSET: &str = "TimePlayer-x86_64.AppImage";
-pub const MACOS_ASSET: &str = "TimePlayer-macOS.zip";
+/// Apple silicon Macs and Intel Macs each have their own build; an Intel Mac's TimePlayer looks for its own.
+pub const MACOS_ASSET: &str = if cfg!(target_arch = "x86_64") { MACOS_INTEL_ASSET } else { MACOS_ARM_ASSET };
+pub const MACOS_ARM_ASSET: &str = "TimePlayer-macOS.zip";
+pub const MACOS_INTEL_ASSET: &str = "TimePlayer-macOS-Intel.zip";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {

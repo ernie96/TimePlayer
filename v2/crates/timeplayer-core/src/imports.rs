@@ -55,7 +55,7 @@ pub fn parse_subscriptions_zip<R: Read + Seek>(reader: R) -> Result<Subscription
     let mut best: Option<SubscriptionImport> = None;
     for index in 0..zip.len() {
         let Ok(mut entry) = zip.by_index(index) else { continue };
-        let name = entry.name().to_lowercase();
+        let Ok(name) = entry.name().map(|n| n.to_lowercase()) else { continue };
         if !(name.ends_with(".csv") || name.ends_with(".json") || name.ends_with(".opml") || name.ends_with(".xml"))
             || entry.size() == 0
             || entry.size() > 20_000_000
@@ -146,11 +146,11 @@ fn parse_opml(text: &str) -> Result<SubscriptionImport> {
     let mut skipped = 0;
     loop {
         match reader.read_event() {
-            Ok(Event::Start(e) | Event::Empty(e)) if e.name().as_ref() == b"outline" => {
+            Ok(Event::Start(e) | Event::Empty(e)) if e.name().as_ref() == "outline" => {
                 let mut attrs = std::collections::HashMap::new();
                 for a in e.attributes().flatten() {
-                    let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-                    let value = a.unescape_value().map(|v| v.into_owned()).unwrap_or_default();
+                    let key = a.key.as_ref().to_owned();
+                    let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
                     attrs.insert(key, value);
                 }
                 let Some(url) = attrs.get("xmlUrl").or_else(|| attrs.get("htmlUrl")) else { continue };
@@ -300,7 +300,7 @@ pub fn parse_takeout_zip(path: &std::path::Path) -> Result<TakeoutContents> {
         if entry.size() == 0 || entry.size() > 100_000_000 {
             continue;
         }
-        let full = entry.name().to_owned();
+        let Ok(full) = entry.name().map(|n| n.into_owned()) else { continue };
         let lower = full.to_lowercase();
         let file_name = full.rsplit('/').next().unwrap_or(&full).to_owned();
         if lower.ends_with(".csv") {

@@ -21,7 +21,7 @@ wxdragon = { version = "0.9.25", default-features = false, features = ["webview"
 quiet-list = "0.1.0"
 live-region = "0.3.3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-dirs = "6"
+dirs = "7"
 
 [features]
 default = ["background-speech"]
@@ -48,7 +48,7 @@ objc = "0.2.7"
 block = "0.1.6"
 
 # libmpv, loaded from TimePlayer.app, draws video inside TimePlayer's window on macOS.
-libloading = "0.8"
+libloading = "0.9"
 
 # The objc crate's macros check `feature = "cargo-clippy"`, which rustc no longer knows.
 [lints.rust.unexpected_cfgs]

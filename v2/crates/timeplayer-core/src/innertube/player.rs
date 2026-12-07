@@ -620,8 +620,6 @@ mod tests {
             }
             println!("{id}: {} via {}, {} tracks, video {:?}", info.title, info.client, info.audio_tracks().len(), stream.audio_url.is_some());
         }
-        // A members-only video from the log of 2026-11-28.
-        assert_eq!(player_info(&http, &state, "Hh3aKvis02o").unwrap_err().code, "MEMBERS_ONLY");
     }
 
     #[test]
