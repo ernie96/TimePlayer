@@ -53,6 +53,7 @@ struct OpenGlFbo {
 struct Api {
     create: unsafe extern "C" fn() -> *mut c_void,
     set_option_string: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int,
+    set_property_string: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int,
     initialize: unsafe extern "C" fn(*mut c_void) -> c_int,
     terminate_destroy: unsafe extern "C" fn(*mut c_void),
     render_create: unsafe extern "C" fn(*mut *mut c_void, *mut c_void, *mut RenderParam) -> c_int,
@@ -81,6 +82,7 @@ fn api() -> Option<&'static Api> {
                     Ok(Api {
                         create: *library.get(b"mpv_create\0")?,
                         set_option_string: *library.get(b"mpv_set_option_string\0")?,
+                        set_property_string: *library.get(b"mpv_set_property_string\0")?,
                         initialize: *library.get(b"mpv_initialize\0")?,
                         terminate_destroy: *library.get(b"mpv_terminate_destroy\0")?,
                         render_create: *library.get(b"mpv_render_context_create\0")?,
@@ -190,6 +192,16 @@ pub struct MacVideo {
     slow_frames: u32,
 }
 
+/// Video isn't drawn here: mpv discards the pictures ("vo=null") and plays the sound. Without this, mpv's
+/// libmpv output has no render context to draw into and the file fails.
+fn sound_only(api: &Api, mpv: usize) {
+    // SAFETY: a libmpv handle that is alive; the strings live through the call.
+    let set = unsafe { (api.set_property_string)(mpv as *mut c_void, c"vo".as_ptr(), c"null".as_ptr()) };
+    if set < 0 {
+        log::warn!("mpv didn't switch to sound only ({set}).");
+    }
+}
+
 /// The OpenGL renderer's name ("Apple M1", "Intel Iris Pro", "Apple Software Renderer"), with a context current.
 fn gl_renderer() -> Option<String> {
     let function = GLContext::proc_address("glGetString");
@@ -241,6 +253,7 @@ impl App {
         if let Some(renderer) = gl_renderer().filter(|r| r.to_lowercase().contains("software")) {
             log::warn!("OpenGL here is {renderer}, with no graphics acceleration; videos play their sound only.");
             video.off = true;
+            sound_only(api, video.mpv);
             return;
         }
         let api_type = c"opengl";
@@ -292,6 +305,7 @@ impl App {
         video.slow_frames += 1;
         if video.slow_frames >= SLOW_FRAMES_BEFORE_SOUND_ONLY {
             log::warn!("Frames take {:?} to draw on this Mac; videos play their sound only.", started.elapsed());
+            sound_only(api, video.mpv);
             // SAFETY: the render context is freed on this thread with its GL context current; mpv goes on.
             unsafe { (api.render_free)(video.render as *mut c_void) };
             video.render = 0;
