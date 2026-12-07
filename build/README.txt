@@ -27,8 +27,8 @@ had little testing.
 Linux (TimePlayer-x86_64.AppImage): 64-bit Intel or AMD. It needs GTK 3 and WebKitGTK 4.1
 from your system. It uses your system's mpv when you have one and its own copy when you
 don't. Video shows inside TimePlayer's window through X11 (XWayland on Wayland desktops).
-Make the file executable, then run it. Speech goes to Orca, or to Linda (NVDA for Linux) when
-Linda is running; Linda needs an X11 session or its linda-keyd helper. The Linux version is
+Make the file executable, then run it. Speech goes to Orca, or to Linda (NVDA for Linux) when Linda
+is running. The Linux version is
 new and has had little testing.
 
 On Mac and Linux, TimePlayer offers its own updates as it does on Windows. The NVDA braille

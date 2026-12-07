@@ -8,7 +8,7 @@ credentials, sign-in, registration or server setup.
 - **Installer:** [TimePlayer_setup.exe](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer_setup.exe) installs for your user, with no administrator rights needed. It speaks English, Spanish, Romanian and Ukrainian.
 - **Portable:** [TimePlayer.zip](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer.zip): extract anywhere you can write to.
 - **Mac:** [TimePlayer-macOS.zip](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer-macOS.zip) for Apple silicon, [TimePlayer-macOS-Intel.zip](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer-macOS-Intel.zip) for Intel Macs; macOS 15 or later.
-- **Linux:** [TimePlayer-x86_64.AppImage](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer-x86_64.AppImage). Speech goes to Orca, or to [Linda](https://github.com/Mudb0y/linda) (NVDA for Linux) while it runs.
+- **Linux:** [TimePlayer-x86_64.AppImage](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer-x86_64.AppImage). Speech goes to Orca or to [Linda](https://github.com/Mudb0y/linda) (NVDA for Linux).
 - **Browser extension:** [TimePlayer-browser-extension.zip](https://github.com/ernie96/TimePlayer/releases/latest/download/TimePlayer-browser-extension.zip) (also installed with the app; see Settings, Links and browser).
 
 TimePlayer keeps itself up to date: it checks for a new release at startup and every 6 hours while it's open, and offers to install it.

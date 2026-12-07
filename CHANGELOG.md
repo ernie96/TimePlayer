@@ -6,7 +6,7 @@ TimePlayer reads them out when it offers that update. Keep each entry short and 
 ## 2.0.10
 
 - Intel Macs: TimePlayer-macOS-Intel.zip, for Intel Macs with macOS 15 or later. It carries its own mpv as the Apple silicon version does, and updates itself from the Intel download. Like the rest of the Mac version, it has had little testing, and so far only on GitHub's build machines.
-- Linux: TimePlayer now speaks through Linda, the Linux version of NVDA, while Linda is running. Going by Linda's source code, it reads announcements only from web pages, not from GTK programs such as TimePlayer, so what TimePlayer said didn't reach it; Linda only read the window itself. Captions and lyrics read aloud go to Linda too. Linda needs an X11 session, or its linda-keyd helper on Wayland. This hasn't been tried with Linda itself yet, only with a stand-in for Linda's connection, so reports are welcome.
+- Linux: with Linda (NVDA for Linux) running, everything TimePlayer says now goes to Linda, including captions and lyrics read aloud and what TimePlayer says while another window is in front. Before, those went through Speech Dispatcher, in another voice than Linda's (or not at all without one), because the library TimePlayer uses for that knows Orca but not Linda. What TimePlayer said while it was in front already reached Linda. This hasn't been tried with Linda itself yet, so reports are welcome.
 - The Mac version now carries mpv 0.42 from Homebrew (before: mpv 0.40), and Windows gets the mpv build of 7 December 2026 (mpv 0.42) and yt-dlp 2026.12.06. The libraries TimePlayer is built from are updated too.
 
 ## 2.0.9

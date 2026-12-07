@@ -43,12 +43,8 @@ pub fn say_caption(text: &str) {
     if text.trim().is_empty() {
         return;
     }
-    #[cfg(target_os = "linux")]
-    if timeplayer_core::linda::speak(text, false) {
-        return;
-    }
     #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), feature = "background-speech"))]
-    if background::speak(text, false) {
+    if prism_reaches_the_screen_reader() && background::speak(text, false) {
         return;
     }
     speak(text, Priority::Medium);
@@ -58,18 +54,23 @@ fn speak(text: &str, priority: Priority) {
     if text.trim().is_empty() {
         return;
     }
-    // Linda (NVDA on Linux) reads live regions only on web pages, so while it runs everything goes to it.
-    #[cfg(target_os = "linux")]
-    if timeplayer_core::linda::speak(text, priority == Priority::High) {
-        return;
-    }
     #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), feature = "background-speech"))]
-    if !background::in_front() && background::speak(text, priority == Priority::High) {
+    if prism_reaches_the_screen_reader() && !background::in_front() && background::speak(text, priority == Priority::High) {
         return;
     }
     if let Some(label) = LABEL.get() {
         live_region::announce_with_priority(label, text, priority);
     }
+}
+
+/// False while Linda (NVDA for Linux) runs: prism doesn't know Linda and would fall back to another voice,
+/// while Linda speaks TimePlayer's announcements whether TimePlayer is in front or not.
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux"), feature = "background-speech"))]
+fn prism_reaches_the_screen_reader() -> bool {
+    #[cfg(target_os = "linux")]
+    return !timeplayer_core::linda::is_running();
+    #[allow(unreachable_code)]
+    true
 }
 
 /// Whether a TimePlayer window is the one in front (true when that can't be told), so an update offer
