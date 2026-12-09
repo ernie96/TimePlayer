@@ -38,12 +38,9 @@ jobs:
 
       # Homebrew's mpv goes into the app twice: its program (for sound, controlled over its pipe) and libmpv
       # (for video drawn inside TimePlayer's window). Homebrew keeps both current.
-      - name: CMake, Ninja and gettext (wxWidgets builds with them), and mpv with dylibbundler for the app
+      - name: CMake and Ninja (wxWidgets builds with them), and mpv with dylibbundler for the app
         run: |
-          # gettext's msgfmt builds wxWidgets' translations. Named here because the Apple silicon image of
-          # December 2026 no longer has it while a cached wxWidgets build still expects it.
-          brew install cmake ninja gettext mpv dylibbundler
-          msgfmt --version | head -n 1
+          brew install cmake ninja mpv dylibbundler
           echo "LIBMPV=$(brew --prefix)/lib/libmpv.2.dylib" >> "$GITHUB_ENV"
           echo "MPV_BIN=$(brew --prefix)/bin/mpv" >> "$GITHUB_ENV"
           "$(brew --prefix)/bin/mpv" --version | head -n 1
@@ -56,9 +53,11 @@ jobs:
             ~/.cargo/git
             v2/target
           # Per macOS image: wxWidgets' CMake build remembers the Xcode it was set up with.
-          key: tp-v2-${{ matrix.runner }}-${{ hashFiles('v2/Cargo.lock') }}-${{ github.sha }}
+          # The runner name ends in "--": "macos-15-" alone also starts the Intel key, and the Apple silicon
+          # job then got the Intel build, whose wxWidgets setup points at Intel Homebrew's programs.
+          key: tp-v2-${{ matrix.runner }}--${{ hashFiles('v2/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            tp-v2-${{ matrix.runner }}-
+            tp-v2-${{ matrix.runner }}--
 
       - name: Test
         working-directory: v2
