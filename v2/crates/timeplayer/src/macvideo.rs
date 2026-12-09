@@ -138,6 +138,9 @@ impl InProcessPlayer for MacPlayer {
             if mpv.is_null() {
                 return false;
             }
+            // mpv's "fast" profile: plain scaling, no dithering. Video quality matters less here than a
+            // window that always answers.
+            let _ = (api.set_option_string)(mpv, c"profile".as_ptr(), c"fast".as_ptr());
             for option in options {
                 let (name, value) = option.split_once('=').unwrap_or((option.as_str(), "yes"));
                 let (Ok(name), Ok(value)) = (CString::new(name), CString::new(value)) else { continue };
@@ -190,6 +193,30 @@ pub struct MacVideo {
     /// Video isn't drawn on this Mac (software OpenGL, or frames too slow): sound only.
     off: bool,
     slow_frames: u32,
+    /// When the last frame was drawn and how long that took: the window's thread gets at least as much
+    /// time for keys and speech as drawing takes, so a frame is skipped when one comes sooner.
+    last_drawn: Option<(Instant, Duration)>,
+}
+
+/// Swaps without waiting for the screen's next refresh. Waiting (macOS's default) holds the window's thread
+/// for up to a refresh on every frame, and with video playing that left TimePlayer no time to answer keys.
+fn swap_without_waiting() {
+    let current = GLContext::proc_address("CGLGetCurrentContext");
+    let set_parameter = GLContext::proc_address("CGLSetParameter");
+    if current.is_null() || set_parameter.is_null() {
+        log::warn!("CGL wasn't found; swaps wait for the screen's refresh.");
+        return;
+    }
+    // SAFETY: CGLGetCurrentContext and CGLSetParameter with their C signatures; kCGLCPSwapInterval is 222.
+    unsafe {
+        let current: extern "C" fn() -> *mut c_void = std::mem::transmute(current);
+        let set_parameter: extern "C" fn(*mut c_void, c_int, *const c_int) -> c_int = std::mem::transmute(set_parameter);
+        let context = current();
+        if !context.is_null() {
+            let zero: c_int = 0;
+            set_parameter(context, 222, &zero);
+        }
+    }
 }
 
 /// Video isn't drawn here: mpv discards the pictures ("vo=null") and plays the sound. Without this, mpv's
@@ -272,6 +299,7 @@ impl App {
         }
         // SAFETY: the callback only posts to the window's thread.
         unsafe { (api.render_set_update_callback)(render, Some(frame_ready), std::ptr::null_mut()) };
+        swap_without_waiting();
         video.render = render as usize;
         log::info!("Video draws inside TimePlayer's window through libmpv.");
     }
@@ -282,7 +310,16 @@ impl App {
         self.mac_video_ensure_render();
         let video = &mut self.mac_video;
         let (Some(api), Some(canvas), Some(context)) = (api(), video.canvas.as_ref(), video.context.as_ref()) else { return };
-        if video.render == 0 || !canvas.is_shown() || !canvas.set_current(context) {
+        if video.render == 0 || !canvas.is_shown() {
+            return;
+        }
+        if let Some((at, took)) = video.last_drawn
+            && at.elapsed() < took
+        {
+            // Too soon after the last frame: skip this one, so the window's thread stays free half the time.
+            return;
+        }
+        if !canvas.set_current(context) {
             return;
         }
         let started = Instant::now();
@@ -298,6 +335,7 @@ impl App {
         unsafe { (api.render_render)(video.render as *mut c_void, params.as_mut_ptr()) };
         canvas.swap_buffers();
         FRAMES.fetch_add(1, Ordering::Relaxed);
+        video.last_drawn = Some((Instant::now(), started.elapsed()));
         if started.elapsed() < SLOW_FRAME {
             video.slow_frames = 0;
             return;

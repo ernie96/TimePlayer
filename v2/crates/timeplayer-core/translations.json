@@ -1494,6 +1494,16 @@
   "uk": "Кросфід для навушників (м’якше розділення ліворуч і праворуч)",
   "es": "Mezcla para auriculares (izquierda y derecha menos separadas con auriculares)"
  },
+ "Help": {
+  "ro": "Ajutor",
+  "uk": "Довідка",
+  "es": "Ayuda"
+ },
+ "Help for where you are": {
+  "ro": "Ajutor pentru locul în care vă aflați",
+  "uk": "Довідка для поточного місця",
+  "es": "Ayuda para donde estás"
+ },
  "Help: Settings": {
   "ro": "Ajutor: Setări",
   "uk": "Довідка: Налаштування",
@@ -2254,6 +2264,11 @@
   "uk": "Вихід: {0}",
   "es": "Salida: {0}"
  },
+ "Page:": {
+  "ro": "Pagina:",
+  "uk": "Сторінка:",
+  "es": "Página:"
+ },
  "Pasted into search box.": {
   "ro": "Lipit în caseta de căutare.",
   "uk": "Вставлено в поле пошуку.",
@@ -2298,6 +2313,11 @@
   "ro": "Redă audiodescrierea când videoclipul o are (D în player)",
   "uk": "Відтворювати тифлокоментар, коли він є у відео (D у програвачі)",
   "es": "Reproducir la audiodescripción cuando un video la tenga (D en el reproductor)"
+ },
+ "Play or pause": {
+  "ro": "Redă sau pauză",
+  "uk": "Відтворити або призупинити",
+  "es": "Reproducir o pausar"
  },
  "Play sound _through:": {
   "ro": "Redă sune_tul prin:",
@@ -2494,6 +2514,11 @@
   "uk": "Черга. Enter відтворює відео зараз, а Delete прибирає його з черги. Escape повертає до елементів керування програвачем.",
   "es": "Cola. Intro reproduce el video ahora, y Suprimir lo quita de la cola. Escape vuelve a los controles del reproductor."
  },
+ "Quit TimePlayer": {
+  "ro": "Ieșire din TimePlayer",
+  "uk": "Вийти з TimePlayer",
+  "es": "Salir de TimePlayer"
+ },
  "R_oom:": {
   "ro": "_Încăpere:",
   "uk": "_Приміщення:",
@@ -2688,6 +2713,11 @@
   "ro": "Raportați o problemă",
   "uk": "Повідомити про проблему",
   "es": "Informar de un problema"
+ },
+ "Report a problem...": {
+  "ro": "Raportează o problemă...",
+  "uk": "Повідомити про проблему...",
+  "es": "Informar de un problema..."
  },
  "Resume at {0}": {
   "ro": "Reluare la {0}",
@@ -2909,6 +2939,11 @@
   "uk": "Налаштування мають дев'ять сторінок: «Відтворення», «Звук», «Мовлення і Брайль», «Бібліотека», «SponsorBlock і дизлайки», «Посилання і браузер», «Обліковий запис YouTube», «Імпорт» та «Оновлення і довідка». ",
   "es": "La configuración tiene nueve páginas: Reproducción, Sonido, Voz y braille, Biblioteca, SponsorBlock y no me gusta, Enlaces y navegador, Cuenta de YouTube, Importar, y Actualizaciones y ayuda. "
  },
+ "Settings page": {
+  "ro": "Pagina de setări",
+  "uk": "Сторінка налаштувань",
+  "es": "Página de configuración"
+ },
  "Settings pages": {
   "ro": "Paginile setărilor",
   "uk": "Сторінки налаштувань",
@@ -2918,6 +2953,11 @@
   "ro": "Setări, {0}. Tab trece de la o setare la alta, iar Control+Tab merge la pagina următoare. Escape închide și salvează.",
   "uk": "Налаштування, {0}. Tab переходить між параметрами, а Control+Tab — на наступну сторінку. Escape закриває й зберігає.",
   "es": "Configuración, {0}. Tab se mueve entre las opciones, y Control+Tab va a la página siguiente. Escape cierra y guarda."
+ },
+ "Settings...": {
+  "ro": "Setări...",
+  "uk": "Налаштування...",
+  "es": "Configuración..."
  },
  "Sh_uffle": {
   "ro": "_Amestecă",
@@ -3298,6 +3338,11 @@
   "ro": "Sugerați o funcție",
   "uk": "Запропонувати функцію",
   "es": "Sugerir una función"
+ },
+ "Suggest a feature...": {
+  "ro": "Sugerează o funcție...",
+  "uk": "Запропонувати функцію...",
+  "es": "Sugerir una función..."
  },
  "Suggestions go privately to TimePlayer's developer. Enter adds a new line; Tab moves on to Send.": {
   "ro": "Sugestiile ajung în mod privat la dezvoltatorul TimePlayer. Enter adaugă un rând nou; Tab trece la Trimite.",
@@ -3923,6 +3968,11 @@
   "ro": "Motorul video nu este pregătit.",
   "uk": "Відеорушій не готовий.",
   "es": "El reproductor de video no está listo."
+ },
+ "Video panel": {
+  "ro": "Panou video",
+  "uk": "Панель відео",
+  "es": "Panel del vídeo"
  },
  "Video panels": {
   "ro": "Panouri video",

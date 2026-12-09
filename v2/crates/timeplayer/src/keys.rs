@@ -632,7 +632,7 @@ impl App {
     }
 
     /// Control+F1: the full help for where the keyboard is.
-    fn show_context_help(&self, focus: Focus) {
+    pub(crate) fn show_context_help(&self, focus: Focus) {
         let (title, text) = if self.player_visible {
             match focus {
                 Focus::UpNext => (t("Up next"), help::full::up_next()),

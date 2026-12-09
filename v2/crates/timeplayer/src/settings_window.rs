@@ -525,7 +525,7 @@ impl App {
     }
 
     /// About TimePlayer, on top of Settings. The credit for lib_YTPYP stays the last thing in it.
-    fn show_about(&mut self) {
+    pub(crate) fn show_about(&mut self) {
         let title = t("About TimePlayer");
         let text = about_text();
         match self.settings_window.as_ref() {
@@ -977,6 +977,8 @@ impl SettingsWindow {
         top.add(&intro, 0, SizerFlag::Expand | SizerFlag::All, 8);
         top.add(&help_line, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right, 8);
         top.add(&pages, 1, SizerFlag::Expand | SizerFlag::All, 8);
+        #[cfg(target_os = "macos")]
+        top.add_sizer(&crate::pagepicker::new(&dialog, &pages, &t("Settings page")), 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right, 8);
         top.add(&close, 0, SizerFlag::AlignRight | SizerFlag::All, 8);
         dialog.set_sizer(top, true);
         dialog.on_char_hook(|event| {

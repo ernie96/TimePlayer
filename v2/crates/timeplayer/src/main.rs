@@ -13,8 +13,12 @@ mod jobs;
 mod keys;
 mod link_registration;
 #[cfg(target_os = "macos")]
+mod macmenu;
+#[cfg(target_os = "macos")]
 mod macvideo;
 mod nvda;
+#[cfg(any(target_os = "macos", test))]
+mod pagepicker;
 mod platform;
 mod player;
 mod report;
@@ -258,6 +262,10 @@ impl App {
 
     /// A menu command: the wake-up from a background task, or a pop-up menu's choice.
     pub fn menu(&mut self, id: i32) {
+        #[cfg(target_os = "macos")]
+        if macmenu::handle(self, id) {
+            return;
+        }
         if id != ID_WAKE {
             return;
         }

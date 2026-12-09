@@ -51,6 +51,8 @@ pub fn start(link: Option<String>) {
     app.check_ytdlp_update();
 
     bind_frame(&frame);
+    #[cfg(target_os = "macos")]
+    crate::macmenu::install(&frame);
     app.browse.tabs = app.section_tabs();
     app.ui.set_section_tabs(&app.browse.tabs);
     app.apply_sound();

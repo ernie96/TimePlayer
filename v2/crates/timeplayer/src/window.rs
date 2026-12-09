@@ -303,7 +303,12 @@ impl Ui {
         left.add_sizer(&buttons, 0, SizerFlag::Expand, 0);
         let body = BoxSizer::builder(Orientation::Horizontal).build();
         body.add_sizer(&left, 3, SizerFlag::Expand | SizerFlag::Right, 8);
-        body.add(&panels, 2, SizerFlag::Expand, 0);
+        let panel_column = BoxSizer::builder(Orientation::Vertical).build();
+        panel_column.add(&panels, 1, SizerFlag::Expand, 0);
+        // After the tabs, as in Tab order: the controls are made after them.
+        #[cfg(target_os = "macos")]
+        panel_column.add_sizer(&crate::pagepicker::new(&player, &panels, &t("Video panel")), 0, SizerFlag::Expand | SizerFlag::Top, 6);
+        body.add_sizer(&panel_column, 2, SizerFlag::Expand, 0);
         let player_sizer = BoxSizer::builder(Orientation::Vertical).build();
         player_sizer.add_sizer(&player_top, 0, SizerFlag::All, 8);
         player_sizer.add_sizer(&body, 1, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, 8);

@@ -1738,7 +1738,7 @@ dependencies = [
 
 [[package]]
 name = "timeplayer"
-version = "2.0.10"
+version = "2.0.11"
 dependencies = [
  "block",
  "chrono",
@@ -1760,7 +1760,7 @@ dependencies = [
 
 [[package]]
 name = "timeplayer-core"
-version = "2.0.10"
+version = "2.0.11"
 dependencies = [
  "base64",
  "chrono",
@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "2.0.10"
+version = "2.0.11"
 dependencies = [
  "shipfitter",
 ]

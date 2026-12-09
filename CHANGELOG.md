@@ -3,6 +3,12 @@
 The release workflow publishes the section for each version as its release notes, and
 TimePlayer reads them out when it offers that update. Keep each entry short and plain.
 
+## 2.0.11
+
+- Fixed on Mac: with a video playing, TimePlayer could stop answering keys. Drawing each frame waited for the screen's refresh and could take up the whole of TimePlayer's time. It no longer waits, it skips a frame when drawing would leave no time for keys, and video uses mpv's lighter drawing settings. This hasn't been tried on a real Mac yet.
+- Mac: TimePlayer now has a menu bar. The TimePlayer menu has About, Settings (Command+Comma) and Quit (Command+Q, which did nothing before); Playback has Play or pause; Help has help for where you are, Report a problem and Suggest a feature.
+- Fixed on Mac: only the first page of Settings and the first of the video panels (Up next) could be reached, because a Mac shows only the tabs that fit and VoiceOver finds no others. Under the tabs there is now a Page pop-up list of every page.
+
 ## 2.0.10
 
 - Intel Macs: TimePlayer-macOS-Intel.zip, for Intel Macs with macOS 15 or later. It carries its own mpv as the Apple silicon version does, and updates itself from the Intel download. Like the rest of the Mac version, it has had little testing, and so far only on GitHub's build machines. Those are virtual Macs without graphics acceleration, so there it plays the sound of videos only; video inside the window on a real Intel Mac hasn't been tried yet.
