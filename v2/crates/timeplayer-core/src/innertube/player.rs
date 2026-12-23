@@ -13,6 +13,7 @@ use crate::error::{AppError, Result};
 use crate::http::{Http, Request};
 use crate::models::{AudioTrack, CaptionTrack, ResolvedStream, SourceKind, StreamCandidate, is_descriptive_track_name};
 
+use super::hls;
 use super::json::{path, str_at};
 
 const VISIONOS_UA: &str = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; GB)";
@@ -35,6 +36,8 @@ const MAX_CACHE_AGE: Duration = Duration::from_secs(3 * 3600);
 /// An address counts as expired this long before the time in its `expire=`.
 const EXPIRY_MARGIN_SECONDS: i64 = 10 * 60;
 const MAX_CACHE_ENTRIES: usize = 256;
+/// How much of a stream's end is asked for, to learn whether googlevideo serves all of it.
+const REACH_CHECK_BYTES: i64 = 1024;
 
 /// What one of YouTube's apps was told about a video.
 #[derive(Debug, Clone)]
@@ -253,7 +256,43 @@ fn fetch(http: &Http, state: &AppPlayerState, client: Client, video_id: &str) ->
     if !response.ok() {
         return Err(AppError::stream_unavailable(video_id, Some(&format!("{} answered HTTP {}", client.name(), response.status))));
     }
-    parse_player(video_id, client, nonce.as_deref(), &response.json()?)
+    with_whole_streams(http, parse_player(video_id, client, nonce.as_deref(), &response.json()?)?)
+}
+
+/// Since December 2026 googlevideo serves about the first minute of the plain addresses and answers 403 for
+/// the rest, so a video stopped partway. One small request for the end of a sound stream tells; when that is
+/// refused, the playlists in the answer's HLS manifest (which are served whole) replace the plain addresses.
+/// Without a manifest the answer is no use, and the next app or source is tried.
+fn with_whole_streams(http: &Http, mut info: PlayerInfo) -> Result<PlayerInfo> {
+    if info.is_live || !plain_addresses_are_cut(http, &info) {
+        return Ok(info);
+    }
+    let unusable = |why: &str| AppError::stream_unavailable(&info.video_id, Some(&format!("{} gave addresses googlevideo cuts short, and {why}", info.client)));
+    let Some(manifest) = info.hls_url.clone() else { return Err(unusable("no HLS playlist")) };
+    let response = http.send(Request::get(manifest.as_str()).timeout(REQUEST_TIMEOUT).header("User-Agent", DESKTOP_UA))?;
+    if !response.ok() {
+        return Err(unusable(&format!("its HLS playlist answered HTTP {}", response.status)));
+    }
+    let streams = hls::candidates(&response.text(), &info.streams);
+    if !streams.iter().any(|s| s.audio_only) {
+        return Err(unusable("its HLS playlist has no sound"));
+    }
+    log::info!("googlevideo cuts {}'s plain addresses short (HTTP 403 at the end); using YouTube's HLS playlists.", info.video_id);
+    info.expires_unix = hls::expiry(&manifest).or(info.expires_unix);
+    info.streams = streams;
+    Ok(info)
+}
+
+/// Asks for the last kilobyte of the largest sound stream. Only a plain refusal counts: a failed request
+/// says nothing about the addresses, and they are kept.
+fn plain_addresses_are_cut(http: &Http, info: &PlayerInfo) -> bool {
+    let checked = info.streams.iter().filter(|s| s.audio_only).filter_map(|s| Some((s, s.content_length.filter(|l| *l > REACH_CHECK_BYTES)?))).max_by_key(|(_, length)| *length);
+    let Some((stream, length)) = checked else { return false };
+    let request = Request::get(stream.url.as_str())
+        .header("Range", &format!("bytes={}-{}", length - REACH_CHECK_BYTES, length - 1))
+        .header("User-Agent", DESKTOP_UA)
+        .timeout(REQUEST_TIMEOUT);
+    matches!(http.send(request), Ok(r) if r.status == 403)
 }
 
 /// Reads a player answer: the details, every stream with a plain address, and the captions.
@@ -603,23 +642,100 @@ mod tests {
         assert!(parse_player("dQw4w9WgXcQ", Client::Ios, None, &scrambled).unwrap_err().details.unwrap().contains("scrambled"));
     }
 
-    /// Against YouTube itself: `cargo test -p timeplayer-core live_ -- --ignored`. The quickest way to find
-    /// out whether YouTube changed something.
+    /// Against YouTube itself: `cargo test -p timeplayer-core live_ -- --ignored --nocapture`. The quickest
+    /// way to find out whether YouTube changed something: each stream chosen must be served to its end, a
+    /// plain address by its last kilobyte and an HLS playlist by its last piece.
     #[test]
     #[ignore]
-    fn live_streams_resolve_and_seek() {
+    fn live_streams_are_served_to_the_end() {
         let http = Http::new();
         let state = AppPlayerState::default();
-        for id in ["dQw4w9WgXcQ", "jNQXAC9IVRw"] {
+        let get = |url: &str| http.send(Request::get(url).header("User-Agent", DESKTOP_UA).timeout(Duration::from_secs(15))).unwrap();
+        for id in ["dQw4w9WgXcQ", "jNQXAC9IVRw", "QnZYQg8gtMU"] {
             let info = player_info(&http, &state, id).unwrap_or_else(|e| panic!("{id}: {e:?}"));
             let stream = choose_streams(&info, &StreamChoice::default()).unwrap();
+            let mut kinds = Vec::new();
             for url in [Some(stream.url.as_str()), stream.audio_url.as_deref()].into_iter().flatten() {
-                let response = http.send(Request::get(url).header("Range", "bytes=200000-201023").timeout(Duration::from_secs(15))).unwrap();
-                assert_eq!(response.status, 206, "{id} via {}: {}", info.client, url.split('?').next().unwrap_or(""));
-                assert_eq!(response.body.len(), 1024);
+                let what = url.split('?').next().unwrap_or("");
+                if crate::stream_relay::is_relayed_address(url) {
+                    let length = info.streams.iter().find(|s| s.url == url).and_then(|s| s.content_length).expect("a plain stream says its size");
+                    let response = http.send(Request::get(url).header("Range", &format!("bytes={}-{}", length - 1024, length - 1)).timeout(Duration::from_secs(15))).unwrap();
+                    assert_eq!((response.status, response.body.len()), (206, 1024), "{id} via {}: {what}", info.client);
+                    kinds.push("plain");
+                } else {
+                    let playlist = get(url);
+                    assert!(playlist.ok(), "{id}: playlist HTTP {}", playlist.status);
+                    let text = playlist.text();
+                    let last = text.lines().rfind(|l| !l.is_empty() && !l.starts_with('#')).expect("a playlist lists pieces").to_owned();
+                    let piece = get(&last);
+                    assert!(piece.ok() && !piece.body.is_empty(), "{id}: last piece HTTP {}", piece.status);
+                    kinds.push("HLS");
+                }
             }
-            println!("{id}: {} via {}, {} tracks, video {:?}", info.title, info.client, info.audio_tracks().len(), stream.audio_url.is_some());
+            println!("{id}: {} via {} ({}), {} tracks", info.title, info.client, kinds.join(" and "), info.audio_tracks().len());
         }
+    }
+
+    /// YouTube's apps' answers as a fake transport gives them: one sound stream of 500,000 bytes and an HLS
+    /// manifest, unless `with_manifest` is false. googlevideo answers the range check with `range_status`.
+    fn cut_short_transport(range_status: u16, with_manifest: bool, asked: Arc<Mutex<Vec<String>>>) -> Http {
+        Http::with_transport(move |r: Request| {
+            asked.lock().unwrap().push(format!("{} {}", r.url.split('?').next().unwrap_or(""), r.headers.iter().find(|(k, _)| k == "Range").map(|(_, v)| v.as_str()).unwrap_or("")).trim().to_owned());
+            let json_answer = |v: Value| Ok(crate::http::Response { status: 200, body: v.to_string().into_bytes(), ..Default::default() });
+            if r.url.contains("/visitor_id") {
+                return json_answer(serde_json::json!({ "responseContext": { "visitorData": "VISITOR" } }));
+            }
+            if r.url.contains("/youtubei/v1/player") {
+                let mut streaming = serde_json::json!({ "adaptiveFormats": [
+                    { "url": "https://rr1.googlevideo.com/videoplayback?expire=2000000000&itag=140", "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "contentLength": "500000" },
+                    { "url": "https://rr1.googlevideo.com/videoplayback?expire=2000000000&itag=137", "mimeType": "video/mp4; codecs=\"avc1.640028\"", "height": 1080, "bitrate": 3000000, "contentLength": "9000000" }
+                ] });
+                if with_manifest {
+                    streaming["hlsManifestUrl"] = Value::String("https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1900000000/id/x".into());
+                }
+                return json_answer(serde_json::json!({ "playabilityStatus": { "status": "OK" }, "videoDetails": { "videoId": "dQw4w9WgXcQ", "title": "Song" }, "streamingData": streaming }));
+            }
+            if r.url.contains("/hls_variant/") {
+                let master = "#EXTM3U\n#EXT-X-MEDIA:URI=\"https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/234/a\",TYPE=AUDIO,GROUP-ID=\"234\",NAME=\"Default\",DEFAULT=YES\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=4157609,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=30,AUDIO=\"234\"\nhttps://manifest.googlevideo.com/api/manifest/hls_playlist/itag/270/v\n";
+                return Ok(crate::http::Response { status: 200, body: master.as_bytes().to_vec(), ..Default::default() });
+            }
+            Ok(crate::http::Response { status: range_status, ..Default::default() })
+        })
+    }
+
+    #[test]
+    fn addresses_cut_short_give_way_to_the_hls_playlists() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let info = player_info(&cut_short_transport(403, true, asked.clone()), &AppPlayerState::default(), "dQw4w9WgXcQ").unwrap();
+        assert!(asked.lock().unwrap().contains(&"https://rr1.googlevideo.com/videoplayback bytes=498976-499999".to_owned()), "{:?}", asked.lock().unwrap());
+        assert_eq!(info.expires_unix, Some(1_900_000_000));
+        let stream = choose_streams(&info, &StreamChoice::default()).unwrap();
+        assert_eq!(stream.url, "https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/270/v");
+        assert_eq!(stream.audio_url.as_deref(), Some("https://manifest.googlevideo.com/api/manifest/hls_playlist/itag/234/a"));
+        assert!(!crate::stream_relay::is_relayed_address(&stream.url));
+        let sound = choose_streams(&info, &StreamChoice { audio_only: true, ..Default::default() }).unwrap();
+        assert!(sound.url.ends_with("/itag/234/a") && sound.audio_url.is_none());
+    }
+
+    #[test]
+    fn addresses_served_whole_are_kept() {
+        for status in [206, 500] {
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            let info = player_info(&cut_short_transport(status, true, asked.clone()), &AppPlayerState::default(), "dQw4w9WgXcQ").unwrap();
+            let stream = choose_streams(&info, &StreamChoice::default()).unwrap();
+            assert!(stream.url.contains("itag=137") && stream.audio_url.as_deref().is_some_and(|a| a.contains("itag=140")), "HTTP {status}");
+            assert!(!asked.lock().unwrap().iter().any(|a| a.contains("hls_variant")), "the manifest isn't fetched");
+            assert_eq!(info.expires_unix, Some(2_000_000_000));
+        }
+    }
+
+    #[test]
+    fn cut_short_without_a_playlist_is_an_error_after_every_app() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let error = player_info(&cut_short_transport(403, false, asked.clone()), &AppPlayerState::default(), "dQw4w9WgXcQ").unwrap_err();
+        assert!(error.details.unwrap_or_default().contains("cuts short"));
+        assert_eq!(asked.lock().unwrap().iter().filter(|a| a.contains("/youtubei/v1/player")).count(), 3, "all three apps were asked");
     }
 
     #[test]

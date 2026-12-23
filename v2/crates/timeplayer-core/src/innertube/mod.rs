@@ -3,6 +3,7 @@
 //! likes and subscriptions sent to YouTube, reading the account's lists, and the audio-description check.
 //! No API key; the sign-in is only added when the user has chosen to use it.
 
+mod hls;
 pub mod json;
 pub mod player;
 

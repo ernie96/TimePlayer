@@ -32,6 +32,12 @@ struct Relay {
 
 static RELAY: OnceLock<Option<Arc<Relay>>> = OnceLock::new();
 
+/// Whether an address is one file on googlevideo, which the relay fetches in pieces. A playlist
+/// (manifest.googlevideo.com/api/manifest/...) is not: mpv reads it and fetches its short pieces itself.
+pub fn is_relayed_address(url: &str) -> bool {
+    url.split('?').next().is_some_and(|base| base.ends_with(".googlevideo.com/videoplayback"))
+}
+
 /// The local address mpv should open instead of `upstream`, or None when the relay couldn't start (then mpv
 /// gets the address as it is).
 pub fn local_url(http: &Http, upstream: &str) -> Option<String> {
@@ -189,7 +195,7 @@ fn serve(relay: &Relay, mut stream: TcpStream) -> std::io::Result<()> {
         Ok(p) => p,
         Err(PieceError::OutOfRange) => return stream.write_all(b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
         Err(PieceError::Refused(status)) => {
-            log::warn!("googlevideo refused a stream address (HTTP {status}); it has probably expired.");
+            log::warn!("googlevideo refused a stream address from byte {start} (HTTP {status}): it expired, or googlevideo serves only its beginning.");
             return stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         }
         Err(PieceError::Failed(why)) => {
@@ -280,6 +286,14 @@ mod tests {
         assert_eq!(total_from_content_range("bytes 0-1023/80912345"), Some(80_912_345));
     }
 
+    #[test]
+    fn only_single_files_on_googlevideo_are_relayed() {
+        assert!(is_relayed_address("https://rr6---sn-abc.googlevideo.com/videoplayback?expire=1&itag=140"));
+        assert!(!is_relayed_address("https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/itag/234/playlist/index.m3u8"));
+        assert!(!is_relayed_address("https://rr6---sn-abc.googlevideo.com/videoplayback/id/abc/itag/234/seg.ts"));
+        assert!(!is_relayed_address("https://example.com/?u=https://rr6.googlevideo.com/videoplayback"));
+    }
+
     /// A fake googlevideo serving `size` bytes (byte i is i % 251), answering only bounded ranges.
     fn fake_googlevideo(size: u64, asked: Arc<Mutex<Vec<(u64, u64)>>>) -> Http {
         Http::with_transport(move |r: Request| {
@@ -364,6 +378,30 @@ mod tests {
         let direct = run(&stream.url, stream.audio_url.as_deref().unwrap());
         println!("Start at 50% and play 3 seconds: through the relay {relayed:.1?}, directly {direct:.1?}");
         assert!(relayed < Duration::from_secs(10), "{relayed:?}");
+    }
+
+    /// Against YouTube with a real mpv: `MPV=path\to\mpv.exe cargo test -p timeplayer-core live_cut -- --ignored
+    /// --nocapture`. A video whose plain addresses googlevideo cut after about a minute (December 2026) must
+    /// play 3 seconds from its last quarter, with the addresses TimePlayer would give mpv.
+    #[test]
+    #[ignore]
+    fn live_cut_video_plays_near_its_end_in_mpv() {
+        let mpv = std::env::var("MPV").expect("set MPV to mpv's path");
+        let http = Http::new();
+        let state = crate::innertube::player::AppPlayerState::default();
+        let info = crate::innertube::player::player_info(&http, &state, "QnZYQg8gtMU").unwrap();
+        let stream = crate::innertube::player::choose_streams(&info, &Default::default()).unwrap();
+        let for_mpv = |url: &str| if is_relayed_address(url) { local_url(&http, url).unwrap() } else { url.to_owned() };
+        let (video, audio) = (for_mpv(&stream.url), for_mpv(stream.audio_url.as_deref().unwrap()));
+        let started = Instant::now();
+        let output = std::process::Command::new(&mpv)
+            .args(["--no-config", "--vo=null", "--ao=null", "--start=75%", "--length=3", "--msg-level=all=error", &format!("--audio-file={audio}"), &video])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr);
+        println!("Start at 75% and play 3 seconds ({}): {:.1?}", if is_relayed_address(&stream.url) { "plain addresses" } else { "HLS playlists" }, started.elapsed());
+        assert!(output.status.success() && !said.contains("403") && !said.to_lowercase().contains("failed"), "{said}");
+        assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
     }
 
     #[test]

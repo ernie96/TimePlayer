@@ -3,6 +3,10 @@
 The release workflow publishes the section for each version as its release notes, and
 TimePlayer reads them out when it offers that update. Keep each entry short and plain.
 
+## 2.0.12
+
+- Fixed: a video could stop after about a minute, sometimes sooner, with no message. YouTube at times serves only the first minute of the stream addresses it gives its apps and refuses the rest. TimePlayer now checks that a stream is served to its end, and when it isn't, plays YouTube's HLS version of the video instead. Played that way, the sound is AAC at about 128 kbit/s and there is no stable volume track.
+
 ## 2.0.11
 
 - Fixed on Mac: with a video playing, TimePlayer could stop answering keys. Drawing each frame waited for the screen's refresh and could take up the whole of TimePlayer's time. It no longer waits, it skips a frame when drawing would leave no time for keys, and video uses mpv's lighter drawing settings. This hasn't been tried on a real Mac yet.

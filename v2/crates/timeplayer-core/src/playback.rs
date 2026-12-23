@@ -725,13 +725,14 @@ impl Coordinator {
     }
 
     /// YouTube's apps' addresses go through the stream relay: googlevideo sends them slowly when mpv asks for
-    /// everything from a point on, which made seeking hang; the relay asks in pieces instead.
+    /// everything from a point on, which made seeking hang; the relay asks in pieces instead. HLS playlists
+    /// (manifest.googlevideo.com) are already in small pieces and go to mpv as they are.
     fn through_relay(&self, stream: &ResolvedStream) -> ResolvedStream {
         if stream.source != SourceKind::InnerTube || stream.is_live {
             return stream.clone();
         }
         let relayed = |url: &str| {
-            if url.contains(".googlevideo.com/") { crate::stream_relay::local_url(&self.http, url).unwrap_or_else(|| url.to_owned()) } else { url.to_owned() }
+            if crate::stream_relay::is_relayed_address(url) { crate::stream_relay::local_url(&self.http, url).unwrap_or_else(|| url.to_owned()) } else { url.to_owned() }
         };
         ResolvedStream { url: relayed(&stream.url), audio_url: stream.audio_url.as_deref().map(relayed), ..stream.clone() }
     }
